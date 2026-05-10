@@ -1,0 +1,16 @@
+# Compiled executables
+smserver
+smclient
+*.out
+*.o
+
+# Directories generated at runtime
+mailboxes/
+
+# OS generated files
+.DS_Store
+.vscode
+README.txt
+
+#other stuff
+*.zip

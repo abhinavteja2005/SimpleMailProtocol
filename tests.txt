@@ -1,0 +1,133 @@
+SMTP2 Testing
+
+Here is a comprehensive testing checklist to run against your server and client.
+
+1. Basic Protocol Flow (The "Happy Path")
+
+Test 1.1: Single Recipient  
+Send a standard email to one valid user (e.g., alice).  
+Verify 1.txt is created in their mailbox with the correct headers and body.
+
+Test 1.2: Multiple Valid Recipients  
+Send an email and add both alice and bob in the TO prompts.  
+Verify that both mailboxes receive the exact same email file, and the IDs increment correctly for both.
+
+Test 1.3: Sequential Emails in One Session  
+After finishing one email (getting the "Mail delivered..." message), immediately choose option 1 again to send another email before quitting.  
+This tests if your state machine correctly resets to STATE_SMTP_FROM.
+
+2. Edge Cases: Out of Sequence Commands
+
+The specification strictly requires commands to arrive in the order: FROM → one or more TO → SUB → BODY.  
+To test these properly, you might temporarily need to bypass your client UI (e.g., use telnet 127.0.0.1 9000 or nc 127.0.0.1 9000 to type raw commands), or temporarily hardcode bad sequences in smclient.c.
+
+Test 2.1: Premature BODY  
+Connect, send MODE SEND, and immediately send BODY.  
+Expected: Server responds ERR Bad sequence.
+
+Test 2.2: SUB before FROM  
+Connect, send MODE SEND, then send SUB Hello.  
+Expected: Server responds ERR Bad sequence.
+
+3. Edge Cases: Invalid Data & Limits
+
+Test 3.1: Invalid Recipient  
+Try sending an email to a user who is not in users.txt (e.g., dave).  
+Expected: The server should reject it with ERR No such user, and your client UI should display an error and let you try typing another name.
+
+Test 3.2: No Valid Recipients  
+Start an email, give a valid FROM, but for TO, enter an invalid user. When the client asks again, press Enter (empty line) to finish.  
+Expected: If no recipients were accepted, the server must respond with ERR No valid recipients when it receives the BODY command, and it must not accept body text.
+
+Test 3.3: Empty Subject  
+When prompted for the subject, just press Enter.  
+Expected: The server should accept it, and the resulting .txt file should contain "Subject:" with no subject.
+
+Test 3.4: Dot-Stuffing (Crucial)  
+Type a multi-line body where one of the lines starts with a period.
+
+Input:
+Hello,
+.This line starts with a dot.
+Goodbye.
+.
+
+Expected: The client must prepend an extra dot (byte-stuffing). The server must strip the leading dot when saving.  
+The final .txt file should exactly match your input (without the final standalone dot).
+
+Test 3.5: Max Body Limit (Optional)  
+Modify your client temporarily to send a massive string of 'A's exceeding 65,536 bytes.  
+Expected: Server responds ERR Body too large and aborts the mail.
+
+4. Concurrency & Robustness
+
+Test 4.1: The 30-Second Timeout  
+Connect your client to the server (stay on the main menu, do not press 1, 2, or 3). Wait 30 seconds.  
+Expected: If no mode declaration (MODE SEND or MODE RECV) is sent within 30 seconds, the server closes the connection.
+
+Test 4.2: Concurrent Clients  
+Open two different terminals and run ./smclient 127.0.0.1 9000 in both.  
+Start drafting an email in Terminal A, pause, and draft an email in Terminal B. Finish B, then finish A.  
+Expected: Both should process correctly without interfering with each other's state buffers.
+
+SMP Testing
+
+Pre-Test Setup  
+Before starting, use Option 1 (Send a mail) to send three emails to the user bob:
+- Email 1: Standard short email  
+- Email 2: Body contains a line starting with a period  
+- Email 3: Empty subject  
+
+Phase 1: Authentication & Security
+
+Test 1.1: Valid Login  
+Enter bob and the correct password.  
+Expected: Server responds "OK Welcome bob" and the client displays the mailbox menu.
+
+Test 1.2: Invalid Password  
+Enter bob and an incorrect password.  
+Expected: Server responds "ERR Authentication failed" and prompts retry.
+
+Test 1.3: Non-Existent User  
+Enter a fake username and any password.  
+Expected: Server responds "ERR Authentication failed".
+
+Test 1.4: 3-Strike Lockout  
+Enter wrong password three times.  
+Expected: Server sends "ERR Too many failures" and closes the connection.
+
+Phase 2: Mailbox Operations
+
+Test 2.1: COUNT and LIST  
+Select "List all messages".  
+Expected: Server responds "OK 3 messages" and client displays IDs 1, 2, 3 with headers.
+
+Test 2.2: READ and Dot-Unstuffing  
+Read Email 2 (dot-stuffed one).  
+Expected: Client displays the message correctly with single dots (unstuffed).
+
+Test 2.3: DELETE an Existing Mail  
+Delete message with ID 2.  
+Expected: Server responds "OK Deleted".
+
+Test 2.4: Verify Deletion  
+List messages again.  
+Expected: Only IDs 1 and 3 remain.
+
+Phase 3: Edge Cases and Protocol Violations
+
+Test 3.1: Invalid READ/DELETE IDs  
+Try reading/deleting ID 999 and deleted ID 2.  
+Expected: Server responds "ERR No such message".
+
+Test 3.2: ID Non-Reuse  
+Send a new email to bob after deleting ID 2.  
+Expected: New email gets ID 4 (IDs are never reused).
+
+Test 3.3: Empty Mailbox  
+Log in as a user with no emails.  
+Expected: Server responds "OK 0 messages" and client handles it gracefully.
+
+Test 3.4: Pre-Authentication Commands (Raw TCP)  
+Use nc or telnet, send MODE RECV, ignore AUTH, and send LIST or READ 1.  
+Expected: Server responds "ERR Unknown command" and blocks access until authentication.
