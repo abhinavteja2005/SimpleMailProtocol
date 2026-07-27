@@ -21,3 +21,7 @@ Thumbs.db
 # Archives
 *.zip
 *.tar.gz
+
+# Other files
+*.txt
+
