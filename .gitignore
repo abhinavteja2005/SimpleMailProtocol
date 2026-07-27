@@ -1,16 +1,23 @@
-# Compiled executables
+# Compiled executables and object files
 smserver
 smclient
-*.out
 *.o
+*.out
 
-# Directories generated at runtime
+# Runtime directories
 mailboxes/
 
-# OS generated files
+# OS files
 .DS_Store
-.vscode
-README.txt
+Thumbs.db
 
-#other stuff
+# Editor/IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Archives
 *.zip
+*.tar.gz
